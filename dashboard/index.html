@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSH 基站测试可视化工作台（流水线构建 + 实时监控）</title>
+  <style>
+    :root {
+      --bg: #0f141c;
+      --card: #161d28;
+      --surface: #1d2636;
+      --border: #2a364a;
+      --fg: #e7edf7;
+      --muted: #8fa0b8;
+      --primary: #4f9cf9;
+      --primary-fg: #0b111a;
+      --success: #2ecc71;
+      --warning: #f5b041;
+      --error: #ef5350;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+    }
+    [data-theme="light"] {
+      --bg: #f4f6fa;
+      --card: #ffffff;
+      --surface: #f7f9fc;
+      --border: #dce3ee;
+      --fg: #182230;
+      --muted: #5a6b82;
+      --primary: #1d6fe2;
+      --primary-fg: #ffffff;
+      --success: #1a9e52;
+      --warning: #c87b0b;
+      --error: #d63638;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--sans); font-size: 14px; background: var(--bg); color: var(--fg); line-height: 1.5; }
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px 16px 48px; display: flex; flex-direction: column; gap: 14px; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    h3 { margin: 0; font-size: 13px; font-weight: 600; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .mono { font-family: var(--mono); }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .col { display: flex; flex-direction: column; gap: 12px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+
+    /* Tabs */
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tab-btn {
+      font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+      border: 1px solid transparent; background: transparent; color: var(--muted); transition: .15s;
+    }
+    .tab-btn:hover { background: var(--surface); color: var(--fg); }
+    .tab-btn.active { background: var(--card); color: var(--primary); border-color: var(--primary); }
+    .tab-pane { display: none; flex-direction: column; gap: 14px; }
+    .tab-pane.active { display: flex; }
+
+    /* Controls */
+    .btn {
+      font-size: 12px; font-weight: 500; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--card); color: var(--fg); transition: .15s;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface); border-color: var(--primary); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+    .btn-primary:hover:not(:disabled) { opacity: .9; }
+    .btn-success { background: var(--success); color: #07190e; border-color: var(--success); font-weight: 600; }
+    .btn-danger { color: var(--error); border-color: rgba(239,83,80,.45); background: rgba(239,83,80,.1); }
+
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%; padding: 7px 10px; font-size: 12px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-family: inherit;
+    }
+    textarea { font-family: var(--mono); resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+
+    .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); }
+    .b-run  { color: var(--primary); background: rgba(79,156,249,.14); border-color: rgba(79,156,249,.35); }
+    .b-ok   { color: var(--success); background: rgba(46,204,113,.14); border-color: rgba(46,204,113,.35); }
+    .b-warn { color: var(--warning); background: rgba(245,176,65,.15); border-color: rgba(245,176,65,.4); }
+    .b-err  { color: var(--error);   background: rgba(239,83,80,.15);  border-color: rgba(239,83,80,.35); }
+    .b-idle { color: var(--muted);   background: var(--surface); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .pulse { animation: pulse 1.5s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(1.3); } }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .kpi-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+    .two-col { display: grid; grid-template-columns: 7fr 5fr; gap: 14px; }
+    @media (max-width: 960px) { .kpi-grid, .two-col, .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+
+    .progress-track { width: 100%; height: 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; display: flex; margin: 10px 0; }
+    .progress-seg { height: 100%; transition: width .3s ease; }
+    .sw-slots { display: flex; gap: 6px; margin-top: 8px; }
+    .sw-slot { flex: 1; height: 10px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); }
+    .sw-slot.busy { background: var(--primary); border-color: var(--primary); }
+    .bts-slot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
+
+    .stages-wrap { overflow-x: auto; padding-bottom: 4px; margin-top: 10px; }
+    .stages-row { display: flex; align-items: stretch; gap: 8px; min-width: 760px; }
+    .stage-item { display: flex; align-items: center; gap: 8px; flex: 1; }
+    .stage-card {
+      width: 100%; height: 100%; text-align: left; padding: 11px; border-radius: 8px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--fg);
+      cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+    }
+    .stage-card:hover { border-color: var(--primary); }
+    .stage-card.selected { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(79,156,249,.35); }
+    .stage-stats { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; }
+
+    .builder-stage {
+      padding: 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .builder-stage.disabled { opacity: .55; }
+
+    .workers-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+    @media (max-width: 640px) { .workers-grid { grid-template-columns: 1fr; } }
+    .worker-card { padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+    .q-card { padding: 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+
+    .table-wrap { overflow-x: auto; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 12px; }
+    th { text-align: left; color: var(--muted); font-weight: 500; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tbody tr:hover { background: var(--surface); }
+    .step-dots { display: flex; gap: 4px; margin-bottom: 3px; }
+    .step-dot { width: 16px; height: 7px; border-radius: 2px; background: var(--surface); border: 1px solid var(--border); }
+
+    pre { margin: 0; padding: 10px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); font-family: var(--mono); font-size: 12px; overflow-x: auto; white-space: pre-wrap; color: var(--fg); }
+    .empty-state { padding: 24px; text-align: center; border-radius: 8px; border: 1px dashed var(--border); color: var(--muted); font-size: 13px; }
+
+    .toast {
+      position: fixed; right: 18px; bottom: 18px; z-index: 90; padding: 10px 14px; border-radius: 8px;
+      background: var(--card); border: 1px solid var(--primary); color: var(--fg); font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.35); display: none;
+    }
+    .toast.show { display: block; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60; }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: 100%; max-width: 780px; max-height: 85vh; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Header -->
+    <header>
+      <div>
+        <div class="row">
+          <h1>DSH 基站测试可视化工作台</h1>
+          <span id="connBadge" class="badge b-idle"><span class="dot" style="background:var(--muted)"></span>连接中</span>
+          <span id="runStatusBadge" class="badge b-idle">未启动</span>
+        </div>
+        <div id="metaLine" class="muted" style="margin-top:3px;">零代码配置流水线 · 可视化管理用例/基站池 · 实时追踪并行与提问唤醒</div>
+      </div>
+      <div class="row">
+        <button id="startMockBtn" class="btn btn-success">▶ 启动流水线(模拟演示)</button>
+        <button id="startRealBtn" class="btn btn-primary">▶ 启动真实联调</button>
+        <button id="stopRunBtn" class="btn btn-danger" disabled>⏹ 停止</button>
+        <button id="openReportBtn" class="btn">测试报告</button>
+        <button id="themeBtn" class="btn">明/暗</button>
+      </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="monitor">1. 实时监控看板</button>
+      <button class="tab-btn" data-tab="builder">2. 可视化流水线构建器</button>
+      <button class="tab-btn" data-tab="pools">3. 用例池 / 基站池 / 系统对接</button>
+      <button class="tab-btn" data-tab="knowledge">4. 知识库与角色 Prompt</button>
+    </nav>
+
+    <!-- ================= TAB 1: 实时监控看板 ================= -->
+    <div id="tab-monitor" class="tab-pane active">
+      <div id="emptyBanner" class="card empty-state">
+        尚未启动流水线。直接点击右上角 <strong>「▶ 启动流水线(模拟演示)」</strong> 即可体验完整流转，或先切到 <strong>「2. 可视化流水线构建器」</strong> 和 <strong>「3. 用例池 / 基站池」</strong> 做好配置后再点启动。
+      </div>
+
+      <div id="monitorBody" class="col" style="display:none;">
+        <section class="kpi-grid">
+          <div class="card">
+            <div class="between">
+              <span class="muted">整体执行进度</span>
+              <strong id="overallPct" class="mono">0%</strong>
+            </div>
+            <div class="progress-track">
+              <div id="barPassed" class="progress-seg" style="background:var(--success);width:0%"></div>
+              <div id="barRunning" class="progress-seg" style="background:var(--primary);width:0%"></div>
+              <div id="barNeedInfo" class="progress-seg" style="background:var(--warning);width:0%"></div>
+              <div id="barFailed" class="progress-seg" style="background:var(--error);width:0%"></div>
+            </div>
+            <div class="row" style="font-size:12px; gap:14px;">
+              <span><span class="dot" style="background:var(--success)"></span> 通过 <strong id="cntPassed">0</strong></span>
+              <span><span class="dot" style="background:var(--primary)"></span> 进行中 <strong id="cntRunning">0</strong></span>
+              <span><span class="dot" style="background:var(--warning)"></span> 缺知识挂起 <strong id="cntNeedInfo">0</strong></span>
+              <span><span class="dot" style="background:var(--error)"></span> 异常/Bug <strong id="cntFailed">0</strong></span>
+              <span class="muted">待调度 <strong id="cntPending">0</strong></span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="between">
+              <span class="muted">上游软件并发槽位</span>
+              <span class="badge b-run mono">Flash Subagents</span>
+            </div>
+            <div style="margin-top:8px;">
+              <span id="swVal" style="font-size:24px;font-weight:700;" class="mono">0 / 0</span>
+              <span class="muted"> 并行中</span>
+            </div>
+            <div id="swSlots" class="sw-slots"></div>
+          </div>
+
+          <div class="card">
+            <div class="between">
+              <span class="muted">下游基站硬件锁池</span>
+              <span class="badge b-idle mono">互斥资源</span>
+            </div>
+            <div style="margin-top:6px;margin-bottom:8px;">
+              <span id="hwVal" style="font-size:24px;font-weight:700;" class="mono">0 / 0</span>
+              <span class="muted"> 套基站联调中</span>
+            </div>
+            <div id="hwSlots" style="display:flex;flex-direction:column;gap:5px;"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="between">
+            <div>
+              <h2>流水线阶段实时拓扑（点击阶段卡片可筛选下方用例）</h2>
+              <div class="muted">阶段顺序与节点名称直接同步自「2. 可视化流水线构建器」</div>
+            </div>
+            <button id="clearStageBtn" class="btn" style="display:none;">清除阶段筛选</button>
+          </div>
+          <div class="stages-wrap"><div id="stagesRow" class="stages-row"></div></div>
+        </section>
+
+        <section class="two-col">
+          <div class="card">
+            <div class="between">
+              <h2>当前并行运行工位</h2>
+              <span id="activeWorkersCnt" class="muted mono">0 活跃</span>
+            </div>
+            <div id="workersGrid" class="workers-grid"></div>
+          </div>
+
+          <div class="card">
+            <div class="between">
+              <div class="row">
+                <h2>待人工补充提问箱</h2>
+                <span id="inboxBadge" class="badge b-warn mono">0</span>
+              </div>
+              <span class="muted">去重聚合 · 答一次自动写知识库并唤醒</span>
+            </div>
+            <div id="inboxList" class="col" style="margin-top:10px;gap:10px;"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="between">
+            <div class="row">
+              <h2>全量用例阶段追踪矩阵</h2>
+              <span id="filterTag" class="badge b-idle">全部</span>
+            </div>
+            <div class="row" id="statusFilterBtns">
+              <button data-st="ALL" class="btn btn-primary">全部</button>
+              <button data-st="RUNNING" class="btn">进行中</button>
+              <button data-st="NEED_INFO" class="btn">缺知识挂起</button>
+              <button data-st="ISSUE" class="btn">异常/Bug</button>
+              <button data-st="PASSED" class="btn">已通过</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>用例 ID / 名称</th>
+                  <th>状态</th>
+                  <th>阶段进度</th>
+                  <th>当前处理 Agent</th>
+                  <th>最新动态 / 阻塞原因</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="casesTbody"></tbody>
+            </table>
+          </div>
+          <div id="detailBox" class="col" style="display:none;margin-top:12px;padding:12px;border-radius:8px;background:var(--surface);border:1px solid var(--border);"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ================= TAB 2: 可视化流水线构建器 ================= -->
+    <div id="tab-builder" class="tab-pane">
+      <section class="card col">
+        <div class="between">
+          <div>
+            <h2>流水线全局策略与并发参数</h2>
+            <div class="muted">在这里直接调参数，无需手动修改 pipeline.config.json</div>
+          </div>
+          <button id="savePipelineBtn" class="btn btn-primary">💾 保存流水线配置</button>
+        </div>
+
+        <div class="grid-4">
+          <label class="field">流水线名称
+            <input id="pfName" type="text" />
+          </label>
+          <label class="field">执行模型名称
+            <input id="pfModel" type="text" />
+          </label>
+          <label class="field">上游软件并发数 (1~20)
+            <input id="pfSwWorkers" type="number" min="1" max="20" />
+          </label>
+          <label class="field">单用例超时 (秒)
+            <input id="pfTimeout" type="number" min="10" max="3600" />
+          </label>
+          <label class="field">编码质检最大修复次数
+            <input id="pfCodeRetries" type="number" min="0" max="5" />
+          </label>
+          <label class="field">联调失败最大自愈次数
+            <input id="pfTriageRetries" type="number" min="0" max="5" />
+          </label>
+          <label class="field">连续环境异常熔断阈值
+            <input id="pfEnvTrip" type="number" min="1" max="20" />
+          </label>
+          <label class="field">流水线说明
+            <input id="pfDesc" type="text" />
+          </label>
+        </div>
+      </section>
+
+      <section class="card col">
+        <div class="between">
+          <div>
+            <h2>阶段编排画布（按顺序流转 · 勾选启用 · 上下调整顺序 · 可新增自定义阶段）</h2>
+            <div class="muted">每个阶段绑定一个独立隔离的 Subagent 角色或确定性工具，保存后监控看板会自动同步拓扑结构</div>
+          </div>
+          <button id="addStageBtn" class="btn">+ 新增阶段节点</button>
+        </div>
+
+        <!-- Visual Flow Preview Strip -->
+        <div id="builderPreviewStrip" class="row" style="padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);"></div>
+
+        <!-- Editable Stage Cards -->
+        <div id="builderStagesList" class="col"></div>
+      </section>
+    </div>
+
+    <!-- ================= TAB 3: 用例池 / 基站池 / 系统对接 ================= -->
+    <div id="tab-pools" class="tab-pane">
+      <!-- 3A. 用例资源池 -->
+      <section class="card col">
+        <div class="between">
+          <div>
+            <h2>测试用例资源池</h2>
+            <div class="muted">支持表单逐条维护，或直接从 Excel / CSV 复制多行一键批量导入</div>
+          </div>
+          <div class="row">
+            <button id="openImportModalBtn" class="btn">📥 从 Excel/CSV 粘贴导入</button>
+            <button id="addCaseBtn" class="btn">+ 新增单条用例</button>
+            <button id="saveCasesBtn" class="btn btn-primary">💾 保存用例池</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:95px;">用例 ID</th>
+                <th style="width:100px;">业务模块</th>
+                <th style="width:190px;">用例名称</th>
+                <th>自然语言步骤与预期</th>
+                <th style="width:180px;">预期日志关键字(逗号分隔)</th>
+                <th style="width:130px;">前置知识键</th>
+                <th style="width:65px;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="poolCasesTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3B. 基站硬件资源池 + 已有测试系统对接 -->
+      <section class="grid-2">
+        <div class="card col">
+          <div class="between">
+            <div>
+              <h2>基站硬件资源池（互斥锁池）</h2>
+              <div class="muted">配几台启用的基站，下游联调就自动开几路并发</div>
+            </div>
+            <div class="row">
+              <button id="addBtsBtn" class="btn">+ 添加基站</button>
+              <button id="saveBtsBtn" class="btn btn-primary">💾 保存基站与对接</button>
+            </div>
+          </div>
+          <div id="btsPoolList" class="col"></div>
+
+          <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
+          <div>
+            <h3>已有测试系统执行命令模板（无需手改代码）</h3>
+            <div class="muted" style="margin-bottom:8px;">支持占位符：<code>{{codePath}}</code>、<code>{{btsHost}}</code>、<code>{{btsId}}</code>、<code>{{caseId}}</code></div>
+            <div class="col" style="gap:8px;">
+              <label class="field">执行命令模板（退出码 0 判通过，非 0 判失败）
+                <input id="adapterCmd" type="text" class="mono" placeholder="python D:/my_test/run.py --case {{codePath}} --bts {{btsHost}}" />
+              </label>
+              <div class="grid-2">
+                <label class="field">命令工作目录（留空默认项目根目录）
+                  <input id="adapterCwd" type="text" class="mono" placeholder="例如：D:/your_existing_test_repo" />
+                </label>
+                <label class="field">成功退出码
+                  <input id="adapterExitCode" type="number" value="0" />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3C. API 白名单与黄金样例 -->
+        <div class="card col">
+          <div class="between">
+            <div>
+              <h2>SDK API 白名单（零模型防幻觉门禁）</h2>
+              <div class="muted">模型调用白名单之外的接口会被静态门禁直接打回</div>
+            </div>
+            <button id="saveWhitelistBtn" class="btn btn-primary">💾 保存白名单</button>
+          </div>
+          <label class="field">你的测试框架 SDK 包名前缀
+            <input id="wlPrefix" type="text" class="mono" placeholder="例如：bts_sdk 或 my_bts" />
+          </label>
+          <label class="field">允许调用的 API 列表（每行一个）
+            <textarea id="wlApis" rows="6"></textarea>
+          </label>
+          <label class="field">禁止偷懒写法（每行一个）
+            <textarea id="wlForbidden" rows="3"></textarea>
+          </label>
+
+          <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
+          <div class="between">
+            <h3>黄金通过样例库（供 Case Coder 照猫画虎）</h3>
+            <div class="row">
+              <select id="goldenSelect" style="width:auto;min-width:150px;"></select>
+              <button id="newGoldenBtn" class="btn">+ 新建样例</button>
+              <button id="saveGoldenBtn" class="btn btn-primary">💾 保存样例</button>
+            </div>
+          </div>
+          <textarea id="goldenEditor" rows="7" placeholder="粘贴你已有测试系统中已经跑通的规范用例代码..."></textarea>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================= TAB 4: 知识库与角色 Prompt ================= -->
+    <div id="tab-knowledge" class="tab-pane">
+      <section class="grid-2">
+        <!-- 4A. 知识库管理 -->
+        <div class="card col">
+          <div class="between">
+            <div>
+              <h2>已沉淀知识库 (knowledge_base.json)</h2>
+              <div class="muted">你在监控提问箱填写的答案会自动沉淀到这里，也可以手动新增/编辑</div>
+            </div>
+            <div class="row">
+              <button id="addKbBtn" class="btn">+ 新增知识点</button>
+              <button id="saveKbBtn" class="btn btn-primary">💾 保存知识库</button>
+            </div>
+          </div>
+          <div id="kbList" class="col"></div>
+        </div>
+
+        <!-- 4B. 角色 Skill 提示词管理 -->
+        <div class="card col">
+          <div class="between">
+            <div>
+              <h2>DSH 角色 Skill / 提示词管理 (.dsh/skills)</h2>
+              <div class="muted">直接在线编辑每个 Agent 角色的职责、JSON 输出格式与防乱编规则</div>
+            </div>
+            <div class="row">
+              <select id="skillSelect" style="width:auto;min-width:160px;"></select>
+              <button id="newSkillBtn" class="btn">+ 新增角色 Skill</button>
+              <button id="saveSkillBtn" class="btn btn-primary">💾 保存 Skill</button>
+            </div>
+          </div>
+          <textarea id="skillEditor" rows="20"></textarea>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Modal: Report / Excel Import -->
+  <div id="modalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="between">
+        <h2 id="modalTitle">详情</h2>
+        <button id="closeModalBtn" class="btn">关闭</button>
+      </div>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let liveState = null;
+    let runnerStatus = { active: false };
+    let stageFilter = null;
+    let statusFilter = 'ALL';
+    let selectedCaseId = null;
+
+    // Studio editable models
+    let studioConfig = null;
+    let studioDef = null;
+    let studioCases = [];
+    let studioWhitelist = null;
+    let studioGoldenFiles = [];
+    let studioKbEntries = {};
+    let studioSkills = [];
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function openModal(title, html) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalContent').innerHTML = html;
+      document.getElementById('modalBackdrop').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+    }
+
+    document.getElementById('closeModalBtn').onclick = closeModal;
+    document.getElementById('modalBackdrop').onclick = (e) => { if (e.target === e.currentTarget) closeModal(); };
+
+    // Tabs switching
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+        if (btn.dataset.tab === 'builder') loadPipelineStudio();
+        if (btn.dataset.tab === 'pools') loadPoolsStudio();
+        if (btn.dataset.tab === 'knowledge') loadKnowledgeStudio();
+      };
+    });
+
+    document.getElementById('themeBtn').onclick = () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+    };
+
+    // ==================== RUN START / STOP ====================
+    function updateRunnerButtons(runner) {
+      runnerStatus = runner || { active: false };
+      document.getElementById('startMockBtn').disabled = runnerStatus.active;
+      document.getElementById('startRealBtn').disabled = runnerStatus.active;
+      document.getElementById('stopRunBtn').disabled = !runnerStatus.active;
+    }
+
+    async function startRun(mode) {
+      const resp = await fetch('/api/run/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode })
+      });
+      const data = await resp.json();
+      if (!data.ok) return showToast('启动失败: ' + data.error);
+      updateRunnerButtons(data.runner);
+      showToast(mode === 'real' ? '真实联调流水线已启动' : '模拟演示流水线已启动');
+      document.querySelector('[data-tab="monitor"]').click();
+    }
+
+    document.getElementById('startMockBtn').onclick = () => startRun('mock');
+    document.getElementById('startRealBtn').onclick = () => startRun('real');
+    document.getElementById('stopRunBtn').onclick = async () => {
+      const resp = await fetch('/api/run/stop', { method: 'POST' });
+      const data = await resp.json();
+      updateRunnerButtons(data.runner);
+      showToast('已停止当前流水线进程');
+    };
+
+    document.getElementById('openReportBtn').onclick = async () => {
+      const r = await fetch('/api/report');
+      const data = await r.json();
+      openModal(data.ok ? `测试报告 (${data.reportPath})` : '测试报告', `<pre>${esc(data.ok ? data.content : (data.error || '暂无报告'))}</pre>`);
+    };
+
+    // ==================== TAB 1: LIVE MONITOR ====================
+    function statusBadge(st) {
+      if (st === 'PASSED')      return '<span class="badge b-ok">已通过</span>';
+      if (st === 'RUNNING')     return '<span class="badge b-run"><span class="dot pulse" style="background:var(--primary)"></span>运行中</span>';
+      if (st === 'READY_BTS')   return '<span class="badge b-idle">等基站锁</span>';
+      if (st === 'NEED_INFO')   return '<span class="badge b-warn">缺知识挂起</span>';
+      if (st === 'FAILED_BUG')  return '<span class="badge b-err">疑似真Bug</span>';
+      if (st === 'BLOCKED_ENV') return '<span class="badge b-err">环境异常</span>';
+      if (st === 'BLOCKED_CODE')return '<span class="badge b-err">编码阻断</span>';
+      return '<span class="badge b-idle">待调度</span>';
+    }
+
+    function renderMonitor(state) {
+      liveState = state;
+      const emptyBanner = document.getElementById('emptyBanner');
+      const body = document.getElementById('monitorBody');
+
+      if (!state || state.empty || !state.cases) {
+        emptyBanner.style.display = 'block';
+        body.style.display = 'none';
+        return;
+      }
+
+      emptyBanner.style.display = 'none';
+      body.style.display = 'flex';
+
+      const stages = state.stages || [];
+      const cases = state.cases || [];
+      const sum = state.summary || {};
+      const total = Math.max(1, sum.total || cases.length);
+
+      const runBadge = document.getElementById('runStatusBadge');
+      if (state.status === 'RUNNING') {
+        runBadge.className = 'badge b-run';
+        runBadge.innerHTML = '<span class="dot pulse" style="background:var(--primary)"></span>运行中';
+      } else if (state.status === 'WAITING_HUMAN') {
+        runBadge.className = 'badge b-warn';
+        runBadge.textContent = '等待填答问题';
+      } else {
+        runBadge.className = 'badge b-ok';
+        runBadge.textContent = '批次已完成';
+      }
+
+      document.getElementById('metaLine').textContent =
+        `Run: ${state.runId} · 模型: ${state.model} · 最后更新: ${(state.updatedAt || '').replace('T', ' ').slice(0, 19)}`;
+
+      const cntFailedAll = (sum.failedBug || 0) + (sum.blockedEnv || 0) + (sum.blockedCode || 0);
+      const cntRunningAll = (sum.running || 0) + (sum.readyBts || 0);
+      const donePct = Math.round((((sum.passed || 0) + cntFailedAll) / total) * 100);
+      document.getElementById('overallPct').textContent = `${donePct}% (${(sum.passed || 0) + cntFailedAll}/${total} 终态)`;
+      document.getElementById('barPassed').style.width = `${((sum.passed || 0) / total) * 100}%`;
+      document.getElementById('barRunning').style.width = `${(cntRunningAll / total) * 100}%`;
+      document.getElementById('barNeedInfo').style.width = `${((sum.needInfo || 0) / total) * 100}%`;
+      document.getElementById('barFailed').style.width = `${(cntFailedAll / total) * 100}%`;
+
+      document.getElementById('cntPassed').textContent = sum.passed || 0;
+      document.getElementById('cntRunning').textContent = cntRunningAll;
+      document.getElementById('cntNeedInfo').textContent = sum.needInfo || 0;
+      document.getElementById('cntFailed').textContent = cntFailedAll;
+      document.getElementById('cntPending').textContent = sum.pending || 0;
+
+      const swActive = cases.filter(c => c.status === 'RUNNING' && c.stageKey !== 'BTS');
+      const swMax = state.concurrency?.maxSoftwareWorkers || 6;
+      document.getElementById('swVal').textContent = `${swActive.length} / ${swMax}`;
+      document.getElementById('swSlots').innerHTML = Array.from({ length: swMax }, (_, i) =>
+        `<div class="sw-slot ${i < swActive.length ? 'busy' : ''}" title="${i < swActive.length ? esc(swActive[i].id + ' · ' + swActive[i].activeAgent) : '空闲'}"></div>`
+      ).join('');
+
+      const btsNodes = state.concurrency?.btsNodes || [];
+      const hwBusy = btsNodes.filter(n => n.lockedBy).length;
+      document.getElementById('hwVal').textContent = `${hwBusy} / ${btsNodes.length}`;
+      document.getElementById('hwSlots').innerHTML = btsNodes.map(n => `
+        <div class="bts-slot">
+          <span class="mono muted">${esc(n.id)}</span>
+          ${n.lockedBy ? `<span style="color:var(--primary);font-weight:600;">🔒 ${esc(n.lockedBy)}</span>` : `<span style="color:var(--success);">空闲</span>`}
+        </div>
+      `).join('');
+
+      document.getElementById('clearStageBtn').style.display = stageFilter === null ? 'none' : 'inline-block';
+      document.getElementById('stagesRow').innerHTML = stages.map((st, idx) => {
+        const running = cases.filter(c => c.stage === st.id && c.status === 'RUNNING').length;
+        const queued  = cases.filter(c => (st.key === 'BTS' && c.status === 'READY_BTS') || (idx === 0 && c.status === 'PENDING')).length;
+        const blocked = cases.filter(c => c.stage === st.id && ['NEED_INFO','FAILED_BUG','BLOCKED_ENV','BLOCKED_CODE'].includes(c.status)).length;
+        const passed  = idx === stages.length - 1 ? (sum.passed || 0) : cases.filter(c => c.stage > st.id || c.status === 'PASSED').length;
+        return `
+          <div class="stage-item">
+            <button data-stage="${st.id}" class="stage-card ${stageFilter === st.id ? 'selected' : ''}">
+              <div>
+                <div class="between">
+                  <strong style="font-size:12px;">${esc(st.name)}</strong>
+                  ${running > 0 ? '<span class="dot pulse" style="background:var(--primary)"></span>' : ''}
+                </div>
+                <div class="mono" style="font-size:12px;color:var(--primary);margin-top:3px;">${esc(st.agent)}</div>
+                <div class="muted" style="margin-top:2px;">${esc(st.desc)}</div>
+              </div>
+              <div class="stage-stats mono">
+                <span style="color:${running > 0 ? 'var(--primary)' : 'var(--muted)'};font-weight:${running > 0 ? 700 : 400};">跑 ${running}</span>
+                ${queued > 0 ? `<span class="muted">排 ${queued}</span>` : ''}
+                ${blocked > 0 ? `<span style="color:var(--warning);font-weight:700;">阻 ${blocked}</span>` : ''}
+                <span style="color:var(--success);">过 ${passed}</span>
+              </div>
+            </button>
+            ${idx < stages.length - 1 ? '<span class="muted" style="font-weight:700;">→</span>' : ''}
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('[data-stage]').forEach(btn => {
+        btn.onclick = () => {
+          const id = Number(btn.dataset.stage);
+          stageFilter = stageFilter === id ? null : id;
+          renderMonitor(liveState);
+        };
+      });
+
+      const activeCases = cases.filter(c => c.status === 'RUNNING');
+      document.getElementById('activeWorkersCnt').textContent = `${activeCases.length} 个活跃工位`;
+      const workersGrid = document.getElementById('workersGrid');
+      workersGrid.innerHTML = activeCases.length === 0
+        ? '<div class="empty-state" style="grid-column:1/-1;padding:16px;">当前无活跃运行工位</div>'
+        : activeCases.map(c => `
+            <div class="worker-card" data-select-case="${esc(c.id)}">
+              <div class="between"><strong style="font-size:12px;">${esc(c.id)} · ${esc(c.name)}</strong><span class="mono muted">${c.elapsedSec || 0}s</span></div>
+              <div class="row"><span class="badge b-run mono">${esc(c.activeAgent)}</span>${c.btsNode ? `<span class="badge b-idle mono">🔒 ${esc(c.btsNode)}</span>` : ''}</div>
+              <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.note)}</div>
+            </div>
+          `).join('');
+
+      const openQs = (state.questionsInbox || []).filter(q => !q.resolved);
+      document.getElementById('inboxBadge').textContent = openQs.length;
+      const inboxList = document.getElementById('inboxList');
+      inboxList.innerHTML = openQs.length === 0
+        ? '<div class="empty-state" style="padding:16px;color:var(--success);">当前无待回复问题，所有知识缺口均已解决</div>'
+        : openQs.map(q => `
+            <div class="q-card">
+              <div class="row"><span class="badge b-warn mono">${esc(q.id)}</span><strong style="font-size:13px;">${esc(q.topic)}</strong></div>
+              <div class="muted">提问：${esc(q.raisedBy)} · 缺失键：<span class="mono">${esc(q.missingKey)}</span> · 阻塞 ${q.blockedCases.length} 条 (${esc(q.blockedCases.join(', '))})</div>
+              <div style="font-size:12px;">${esc(q.detail)}</div>
+              <div class="row">
+                <input id="input-${esc(q.id)}" type="text" style="flex:1;" placeholder="输入准确参数/API/判定规则..." />
+                <button class="btn btn-primary" data-answer-q="${esc(q.id)}">提交并唤醒</button>
+              </div>
+            </div>
+          `).join('');
+
+      document.querySelectorAll('[data-answer-q]').forEach(btn => {
+        btn.onclick = async () => {
+          const qId = btn.dataset.answerQ;
+          const val = (document.getElementById(`input-${qId}`)?.value || '').trim();
+          if (!val) return showToast('请先填写知识答案');
+          const r = await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questionId: qId, answer: val }) });
+          const d = await r.json();
+          if (!d.ok) return showToast('提交失败: ' + d.error);
+          showToast(`已写入知识库并唤醒 ${d.wokenCases.length} 条用例`);
+        };
+      });
+
+      let list = cases.slice();
+      const tags = [];
+      if (stageFilter !== null) {
+        list = list.filter(c => c.stage === stageFilter || (stages[stageFilter]?.key === 'BTS' && c.status === 'READY_BTS'));
+        tags.push(`阶段: ${stages[stageFilter]?.name || stageFilter}`);
+      }
+      if (statusFilter !== 'ALL') {
+        list = list.filter(c => statusFilter === 'RUNNING' ? (c.status === 'RUNNING' || c.status === 'READY_BTS') : statusFilter === 'ISSUE' ? ['FAILED_BUG','BLOCKED_ENV','BLOCKED_CODE'].includes(c.status) : c.status === statusFilter);
+        tags.push(`状态: ${statusFilter}`);
+      }
+      document.getElementById('filterTag').textContent = tags.length ? tags.join(' · ') : `全部 (${cases.length})`;
+      document.querySelectorAll('#statusFilterBtns button').forEach(b => b.className = b.dataset.st === statusFilter ? 'btn btn-primary' : 'btn');
+
+      document.getElementById('casesTbody').innerHTML = list.map(c => {
+        const dots = stages.map(st => {
+          let bg = 'var(--surface)';
+          if (c.status === 'PASSED' || st.id < c.stage) bg = 'var(--success)';
+          else if (st.id === c.stage) {
+            if (c.status === 'RUNNING') bg = 'var(--primary)';
+            else if (c.status === 'NEED_INFO') bg = 'var(--warning)';
+            else if (['FAILED_BUG','BLOCKED_ENV','BLOCKED_CODE'].includes(c.status)) bg = 'var(--error)';
+            else if (c.status === 'READY_BTS') bg = 'var(--success)';
+          }
+          return `<span class="step-dot ${st.id === c.stage && c.status === 'RUNNING' ? 'pulse' : ''}" style="background:${bg};" title="${esc(st.name)}"></span>`;
+        }).join('');
+        return `
+          <tr data-select-case="${esc(c.id)}">
+            <td><strong>${esc(c.id)}</strong><div class="muted">${esc(c.name)}</div></td>
+            <td>${statusBadge(c.status)}</td>
+            <td><div class="step-dots">${dots}</div><span class="muted">${esc(stages[c.stage]?.name || c.stageKey)}</span></td>
+            <td class="mono">${esc(c.activeAgent)}</td>
+            <td class="muted" style="max-width:260px;">${esc(c.note)}</td>
+            <td><button class="btn" data-rerun="${esc(c.id)}" ${c.status === 'RUNNING' ? 'disabled' : ''}>重跑</button></td>
+          </tr>
+        `;
+      }).join('');
+
+      document.querySelectorAll('[data-select-case]').forEach(el => {
+        el.onclick = (e) => {
+          if (e.target.closest('[data-rerun]')) return;
+          selectedCaseId = selectedCaseId === el.dataset.selectCase ? null : el.dataset.selectCase;
+          renderCaseDetail();
+        };
+      });
+      document.querySelectorAll('[data-rerun]').forEach(btn => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          const r = await fetch('/api/rerun', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caseId: btn.dataset.rerun }) });
+          const d = await r.json();
+          showToast(d.ok ? `已触发 ${btn.dataset.rerun} 重跑` : d.error);
+        };
+      });
+      renderCaseDetail();
+    }
+
+    function renderCaseDetail() {
+      const box = document.getElementById('detailBox');
+      const c = liveState?.cases?.find(x => x.id === selectedCaseId);
+      if (!c) { box.style.display = 'none'; return; }
+      box.style.display = 'flex';
+      box.innerHTML = `
+        <div class="between">
+          <div class="row"><strong>${esc(c.id)} · ${esc(c.name)}</strong>${statusBadge(c.status)}</div>
+          <button class="btn" id="closeDetailBtn">关闭</button>
+        </div>
+        <div class="muted">${esc(c.description)}</div>
+        <div><div class="muted" style="margin-bottom:4px;">执行轨迹：</div><pre>${esc((c.trace || []).join('\n'))}</pre></div>
+        ${c.logSnippet ? `<div><div class="muted" style="margin-bottom:4px;">关键日志窗口：</div><pre>${esc(c.logSnippet)}</pre></div>` : ''}
+      `;
+      document.getElementById('closeDetailBtn').onclick = () => { selectedCaseId = null; renderCaseDetail(); };
+    }
+
+    document.getElementById('clearStageBtn').onclick = () => { stageFilter = null; renderMonitor(liveState); };
+    document.querySelectorAll('#statusFilterBtns button').forEach(btn => {
+      btn.onclick = () => { statusFilter = btn.dataset.st; renderMonitor(liveState); };
+    });
+
+    // ==================== TAB 2: VISUAL PIPELINE BUILDER ====================
+    async function loadPipelineStudio() {
+      const [pipeRes, skillsRes] = await Promise.all([
+        fetch('/api/pipeline').then(r => r.json()),
+        fetch('/api/skills').then(r => r.json())
+      ]);
+      studioConfig = pipeRes.config;
+      studioDef = pipeRes.definition;
+      studioSkills = skillsRes.skills || [];
+
+      document.getElementById('pfName').value = studioDef.name || '';
+      document.getElementById('pfDesc').value = studioDef.description || '';
+      document.getElementById('pfModel').value = studioConfig.model || 'deepseek4.1flash1017';
+      document.getElementById('pfSwWorkers').value = studioConfig.concurrency?.maxSoftwareWorkers || 6;
+      document.getElementById('pfTimeout').value = studioConfig.limits?.caseTimeoutSec || 180;
+      document.getElementById('pfCodeRetries').value = studioConfig.limits?.maxCodeReviewRetries ?? 2;
+      document.getElementById('pfTriageRetries').value = studioConfig.limits?.maxTriageSelfHealRetries ?? 2;
+      document.getElementById('pfEnvTrip').value = studioConfig.limits?.consecutiveEnvFailureTrip ?? 3;
+
+      renderBuilderStages();
+    }
+
+    function renderBuilderStages() {
+      const stages = studioDef.stages || [];
+      const enabledStages = stages.filter(s => s.enabled !== false);
+
+      document.getElementById('builderPreviewStrip').innerHTML = enabledStages.length === 0
+        ? '<span class="muted">请至少启用 1 个阶段</span>'
+        : enabledStages.map((s, idx) => `
+            <span class="badge ${s.pool === 'HW' ? 'b-warn' : 'b-run'}">${esc(s.name)} <span class="mono">(${esc(s.agent)})</span></span>
+            ${idx < enabledStages.length - 1 ? '<span class="muted">→</span>' : ''}
+          `).join('');
+
+      const skillOpts = ['<option value="">（无 / 纯确定性工具）</option>']
+        .concat(studioSkills.map(sk => `<option value="${esc(sk.name)}">${esc(sk.name)}</option>`))
+        .join('');
+
+      document.getElementById('builderStagesList').innerHTML = stages.map((st, idx) => `
+        <div class="builder-stage ${st.enabled === false ? 'disabled' : ''}">
+          <div class="between">
+            <div class="row">
+              <input type="checkbox" data-st-toggle="${idx}" ${st.enabled !== false ? 'checked' : ''} />
+              <strong>节点 #${idx + 1}</strong>
+              <span class="badge ${st.pool === 'HW' ? 'b-warn' : 'b-run'}">${st.pool === 'HW' ? '基站硬件互斥锁池' : '软件高并发池'}</span>
+              <span class="badge b-idle mono">KEY: ${esc(st.key)}</span>
+            </div>
+            <div class="row">
+              <button class="btn" data-st-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑ 上移</button>
+              <button class="btn" data-st-down="${idx}" ${idx === stages.length - 1 ? 'disabled' : ''}>↓ 下移</button>
+              <button class="btn btn-danger" data-st-del="${idx}">删除</button>
+            </div>
+          </div>
+          <div class="grid-4">
+            <label class="field">阶段显示名
+              <input type="text" data-st-field="${idx}:name" value="${esc(st.name)}" />
+            </label>
+            <label class="field">阶段标识 Key
+              <input type="text" class="mono" data-st-field="${idx}:key" value="${esc(st.key)}" />
+            </label>
+            <label class="field">负责 Agent / 工具名
+              <input type="text" data-st-field="${idx}:agent" value="${esc(st.agent)}" />
+            </label>
+            <label class="field">绑定 DSH Skill
+              <select data-st-field="${idx}:skill">${skillOpts}</select>
+            </label>
+            <label class="field">执行资源池
+              <select data-st-field="${idx}:pool">
+                <option value="SW" ${st.pool === 'SW' ? 'selected' : ''}>SW · 上游软件高并发池</option>
+                <option value="HW" ${st.pool === 'HW' ? 'selected' : ''}>HW · 下游基站互斥锁池</option>
+              </select>
+            </label>
+            <label class="field">失败/缺信息策略
+              <select data-st-field="${idx}:onFail">
+                <option value="NEED_INFO" ${st.onFail === 'NEED_INFO' ? 'selected' : ''}>挂起进提问箱 (NEED_INFO)</option>
+                <option value="RETRY_CODE" ${st.onFail === 'RETRY_CODE' ? 'selected' : ''}>打回重编 (限次重试)</option>
+                <option value="TRIAGE" ${st.onFail === 'TRIAGE' ? 'selected' : ''}>进入失败归因 (TRIAGE)</option>
+                <option value="REPORT_BUG" ${st.onFail === 'REPORT_BUG' ? 'selected' : ''}>定性疑似Bug并继续下一条</option>
+                <option value="SKIP" ${st.onFail === 'SKIP' ? 'selected' : ''}>记录并跳过</option>
+              </select>
+            </label>
+            <label class="field" style="grid-column: span 2;">阶段职责说明
+              <input type="text" data-st-field="${idx}:desc" value="${esc(st.desc)}" />
+            </label>
+          </div>
+        </div>
+      `).join('');
+
+      // Set selected skill values
+      stages.forEach((st, idx) => {
+        const sel = document.querySelector(`[data-st-field="${idx}:skill"]`);
+        if (sel) sel.value = st.skill || '';
+      });
+
+      document.querySelectorAll('[data-st-toggle]').forEach(cb => {
+        cb.onchange = () => { studioDef.stages[Number(cb.dataset.stToggle)].enabled = cb.checked; renderBuilderStages(); };
+      });
+      document.querySelectorAll('[data-st-field]').forEach(inp => {
+        inp.onchange = () => {
+          const [i, field] = inp.dataset.stField.split(':');
+          studioDef.stages[Number(i)][field] = inp.value;
+          if (field === 'pool' || field === 'name' || field === 'agent') renderBuilderStages();
+        };
+      });
+      document.querySelectorAll('[data-st-up]').forEach(btn => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.stUp);
+          [studioDef.stages[i - 1], studioDef.stages[i]] = [studioDef.stages[i], studioDef.stages[i - 1]];
+          renderBuilderStages();
+        };
+      });
+      document.querySelectorAll('[data-st-down]').forEach(btn => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.stDown);
+          [studioDef.stages[i + 1], studioDef.stages[i]] = [studioDef.stages[i], studioDef.stages[i + 1]];
+          renderBuilderStages();
+        };
+      });
+      document.querySelectorAll('[data-st-del]').forEach(btn => {
+        btn.onclick = () => {
+          if (studioDef.stages.length <= 1) return showToast('至少保留 1 个阶段');
+          studioDef.stages.splice(Number(btn.dataset.stDel), 1);
+          renderBuilderStages();
+        };
+      });
+    }
+
+    document.getElementById('addStageBtn').onclick = () => {
+      const idx = studioDef.stages.length + 1;
+      studioDef.stages.push({
+        key: `CUSTOM_${idx}`,
+        name: `${idx}. 自定义阶段`,
+        agent: 'Custom Agent',
+        skill: '',
+        pool: 'SW',
+        enabled: true,
+        onFail: 'NEED_INFO',
+        desc: '点击右侧输入框填写该阶段职责'
+      });
+      renderBuilderStages();
+    };
+
+    document.getElementById('savePipelineBtn').onclick = async () => {
+      studioDef.name = document.getElementById('pfName').value.trim();
+      studioDef.description = document.getElementById('pfDesc').value.trim();
+      studioConfig.model = document.getElementById('pfModel').value.trim();
+      studioConfig.concurrency.maxSoftwareWorkers = Math.max(1, Number(document.getElementById('pfSwWorkers').value) || 6);
+      studioConfig.limits.caseTimeoutSec = Math.max(10, Number(document.getElementById('pfTimeout').value) || 180);
+      studioConfig.limits.maxCodeReviewRetries = Math.max(0, Number(document.getElementById('pfCodeRetries').value) || 0);
+      studioConfig.limits.maxTriageSelfHealRetries = Math.max(0, Number(document.getElementById('pfTriageRetries').value) || 0);
+      studioConfig.limits.consecutiveEnvFailureTrip = Math.max(1, Number(document.getElementById('pfEnvTrip').value) || 3);
+
+      const r = await fetch('/api/pipeline', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: studioConfig, definition: studioDef })
+      });
+      const d = await r.json();
+      showToast(d.ok ? '流水线定义与并发策略已保存（下次启动立即生效）' : '保存失败: ' + d.error);
+    };
+
+    // ==================== TAB 3: RESOURCE POOLS & SYSTEM ADAPTER ====================
+    async function loadPoolsStudio() {
+      const [pipeRes, casesRes, wlRes, goldenRes] = await Promise.all([
+        fetch('/api/pipeline').then(r => r.json()),
+        fetch('/api/cases').then(r => r.json()),
+        fetch('/api/whitelist').then(r => r.json()),
+        fetch('/api/golden').then(r => r.json())
+      ]);
+      studioConfig = pipeRes.config;
+      studioDef = pipeRes.definition;
+      studioCases = casesRes.cases || [];
+      studioWhitelist = wlRes;
+      studioGoldenFiles = goldenRes.files || [];
+
+      renderPoolCases();
+      renderBtsPool();
+
+      document.getElementById('adapterCmd').value = studioDef.adapter?.commandTemplate || '';
+      document.getElementById('adapterCwd').value = studioDef.adapter?.workingDir || '';
+      document.getElementById('adapterExitCode').value = studioDef.adapter?.successExitCode ?? 0;
+
+      document.getElementById('wlPrefix').value = studioWhitelist.sdk_prefix || 'bts_sdk';
+      document.getElementById('wlApis').value = (studioWhitelist.allowed_apis || []).join('\n');
+      document.getElementById('wlForbidden').value = (studioWhitelist.forbidden_patterns || []).join('\n');
+
+      renderGoldenSelector();
+    }
+
+    function renderPoolCases() {
+      document.getElementById('poolCasesTbody').innerHTML = studioCases.map((c, idx) => `
+        <tr>
+          <td><input type="text" class="mono" data-c="${idx}:id" value="${esc(c.id)}" /></td>
+          <td><input type="text" data-c="${idx}:module" value="${esc(c.module || 'general')}" /></td>
+          <td><input type="text" data-c="${idx}:name" value="${esc(c.name)}" /></td>
+          <td><input type="text" data-c="${idx}:description" value="${esc(c.description)}" /></td>
+          <td><input type="text" class="mono" data-c="${idx}:expected_logs" value="${esc((c.expected_logs || []).join(', '))}" /></td>
+          <td><input type="text" class="mono" data-c="${idx}:requires_knowledge" value="${esc((c.requires_knowledge || []).join(', '))}" /></td>
+          <td><button class="btn btn-danger" data-c-del="${idx}">删</button></td>
+        </tr>
+      `).join('');
+
+      document.querySelectorAll('[data-c]').forEach(inp => {
+        inp.onchange = () => {
+          const [i, field] = inp.dataset.c.split(':');
+          const row = studioCases[Number(i)];
+          if (field === 'expected_logs' || field === 'requires_knowledge') {
+            row[field] = inp.value.split(/[,，;]/).map(s => s.trim()).filter(Boolean);
+          } else {
+            row[field] = inp.value.trim();
+          }
+        };
+      });
+      document.querySelectorAll('[data-c-del]').forEach(btn => {
+        btn.onclick = () => { studioCases.splice(Number(btn.dataset.cDel), 1); renderPoolCases(); };
+      });
+    }
+
+    document.getElementById('addCaseBtn').onclick = () => {
+      const next = studioCases.length + 1;
+      studioCases.push({
+        id: `TC-${String(next).padStart(3, '0')}`,
+        module: 'general',
+        name: '新测试用例',
+        description: '填写前置条件、执行动作与预期判定标准',
+        expected_logs: [],
+        requires_knowledge: []
+      });
+      renderPoolCases();
+    };
+
+    document.getElementById('saveCasesBtn').onclick = async () => {
+      const r = await fetch('/api/cases', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cases: studioCases }) });
+      const d = await r.json();
+      showToast(d.ok ? `已保存 ${d.count} 条测试用例到用例池` : d.error);
+    };
+
+    document.getElementById('openImportModalBtn').onclick = () => {
+      openModal('从 Excel / CSV 批量导入测试用例', `
+        <div class="muted">直接从 Excel 复制多行粘贴到下方（列顺序：<code>ID | 模块 | 名称 | 描述 | 预期日志关键字 | 前置知识键</code>，支持 Tab 或逗号分隔，也支持每行只贴一句用例描述）：</div>
+        <textarea id="importTextArea" rows="10" placeholder="TC-101\thandover\t同频切换验证\t配置邻区并发起切换，验证时延小于50ms\tXN_HO_SUCCESS\t\nTC-102\trrc\tRRC重建验证\t弱场下验证T311重建\tRRC_REEST_OK\tT311_MAX"></textarea>
+        <div class="between">
+          <label class="row" style="font-size:12px;"><input id="importReplaceChk" type="checkbox" /> 覆盖当前用例池（不勾选则追加）</label>
+          <button id="confirmImportBtn" class="btn btn-primary">确认导入</button>
+        </div>
+      `);
+      document.getElementById('confirmImportBtn').onclick = async () => {
+        const text = document.getElementById('importTextArea').value;
+        const replace = document.getElementById('importReplaceChk').checked;
+        const r = await fetch('/api/cases/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, replace })
+        });
+        const d = await r.json();
+        if (!d.ok) return showToast('导入失败: ' + d.error);
+        studioCases = d.cases;
+        renderPoolCases();
+        closeModal();
+        showToast(`成功导入 ${d.added} 条用例（当前共 ${d.total} 条）`);
+      };
+    };
+
+    function renderBtsPool() {
+      const nodes = studioConfig.concurrency.btsNodes || [];
+      document.getElementById('btsPoolList').innerHTML = nodes.map((n, idx) => `
+        <div class="row" style="padding:8px;border-radius:6px;background:var(--surface);border:1px solid var(--border);">
+          <input type="checkbox" data-bts-en="${idx}" ${n.enabled !== false ? 'checked' : ''} title="启用/停用" />
+          <input type="text" class="mono" style="width:120px;" data-bts="${idx}:id" value="${esc(n.id)}" placeholder="节点ID" />
+          <input type="text" style="flex:1;min-width:120px;" data-bts="${idx}:label" value="${esc(n.label)}" placeholder="备注名称" />
+          <input type="text" class="mono" style="width:140px;" data-bts="${idx}:host" value="${esc(n.host)}" placeholder="基站IP" />
+          <button class="btn btn-danger" data-bts-del="${idx}">删</button>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('[data-bts-en]').forEach(cb => {
+        cb.onchange = () => { studioConfig.concurrency.btsNodes[Number(cb.dataset.btsEn)].enabled = cb.checked; };
+      });
+      document.querySelectorAll('[data-bts]').forEach(inp => {
+        inp.onchange = () => {
+          const [i, f] = inp.dataset.bts.split(':');
+          studioConfig.concurrency.btsNodes[Number(i)][f] = inp.value.trim();
+        };
+      });
+      document.querySelectorAll('[data-bts-del]').forEach(btn => {
+        btn.onclick = () => { studioConfig.concurrency.btsNodes.splice(Number(btn.dataset.btsDel), 1); renderBtsPool(); };
+      });
+    }
+
+    document.getElementById('addBtsBtn').onclick = () => {
+      const idx = studioConfig.concurrency.btsNodes.length + 1;
+      studioConfig.concurrency.btsNodes.push({ id: `BTS-Node-0${idx}`, label: `实验室${idx}号基站`, host: `192.168.10.10${idx}`, enabled: true });
+      renderBtsPool();
+    };
+
+    document.getElementById('saveBtsBtn').onclick = async () => {
+      studioDef.adapter = {
+        commandTemplate: document.getElementById('adapterCmd').value.trim(),
+        workingDir: document.getElementById('adapterCwd').value.trim(),
+        successExitCode: Number(document.getElementById('adapterExitCode').value) || 0
+      };
+      const r = await fetch('/api/pipeline', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: studioConfig, definition: studioDef }) });
+      const d = await r.json();
+      showToast(d.ok ? '基站硬件池与系统对接命令已保存' : d.error);
+    };
+
+    document.getElementById('saveWhitelistBtn').onclick = async () => {
+      studioWhitelist.sdk_prefix = document.getElementById('wlPrefix').value.trim() || 'bts_sdk';
+      studioWhitelist.allowed_apis = document.getElementById('wlApis').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      studioWhitelist.forbidden_patterns = document.getElementById('wlForbidden').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const r = await fetch('/api/whitelist', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(studioWhitelist) });
+      const d = await r.json();
+      showToast(d.ok ? 'SDK 白名单已保存' : d.error);
+    };
+
+    function renderGoldenSelector(selectName) {
+      const sel = document.getElementById('goldenSelect');
+      sel.innerHTML = studioGoldenFiles.map(f => `<option value="${esc(f.name)}">${esc(f.name)}</option>`).join('');
+      if (selectName) sel.value = selectName;
+      const cur = studioGoldenFiles.find(f => f.name === sel.value) || studioGoldenFiles[0];
+      document.getElementById('goldenEditor').value = cur ? cur.content : '';
+    }
+
+    document.getElementById('goldenSelect').onchange = () => {
+      const cur = studioGoldenFiles.find(f => f.name === document.getElementById('goldenSelect').value);
+      document.getElementById('goldenEditor').value = cur ? cur.content : '';
+    };
+    document.getElementById('newGoldenBtn').onclick = () => {
+      const name = prompt('输入新黄金样例文件名（如 golden_handover.py）：');
+      if (!name) return;
+      if (!studioGoldenFiles.find(f => f.name === name)) {
+        studioGoldenFiles.push({ name, content: '"""黄金通过样例"""\nimport bts_sdk\n\ndef test_golden_example(bts_node):\n    pass\n' });
+      }
+      renderGoldenSelector(name);
+    };
+    document.getElementById('saveGoldenBtn').onclick = async () => {
+      const name = document.getElementById('goldenSelect').value;
+      const content = document.getElementById('goldenEditor').value;
+      if (!name) return showToast('请先选择或新建黄金样例');
+      const r = await fetch('/api/golden', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, content }) });
+      const d = await r.json();
+      if (d.ok) {
+        const target = studioGoldenFiles.find(f => f.name === name);
+        if (target) target.content = content;
+        showToast(`黄金样例 ${name} 已保存`);
+      }
+    };
+
+    // ==================== TAB 4: KNOWLEDGE BASE & SKILLS ====================
+    async function loadKnowledgeStudio() {
+      const [kbRes, skillsRes] = await Promise.all([
+        fetch('/api/kb').then(r => r.json()),
+        fetch('/api/skills').then(r => r.json())
+      ]);
+      studioKbEntries = kbRes.entries || {};
+      studioSkills = skillsRes.skills || [];
+      renderKbList();
+      renderSkillSelector();
+    }
+
+    function renderKbList() {
+      const keys = Object.keys(studioKbEntries);
+      document.getElementById('kbList').innerHTML = keys.length === 0
+        ? '<div class="empty-state">知识库为空</div>'
+        : keys.map(k => {
+            const item = studioKbEntries[k];
+            return `
+              <div class="q-card">
+                <div class="between">
+                  <div class="row"><span class="badge b-ok mono">${esc(k)}</span><strong>${esc(item.topic || k)}</strong></div>
+                  <button class="btn btn-danger" data-kb-del="${esc(k)}">删除</button>
+                </div>
+                <textarea rows="2" data-kb-ans="${esc(k)}">${esc(item.answer || '')}</textarea>
+                <div class="muted">来源: ${esc(item.source || 'manual')} · 更新: ${esc((item.updatedAt || '').slice(0, 19))}</div>
+              </div>
+            `;
+          }).join('');
+
+      document.querySelectorAll('[data-kb-ans]').forEach(ta => {
+        ta.onchange = () => {
+          studioKbEntries[ta.dataset.kbAns].answer = ta.value;
+          studioKbEntries[ta.dataset.kbAns].updatedAt = new Date().toISOString();
+        };
+      });
+      document.querySelectorAll('[data-kb-del]').forEach(btn => {
+        btn.onclick = () => { delete studioKbEntries[btn.dataset.kbDel]; renderKbList(); };
+      });
+    }
+
+    document.getElementById('addKbBtn').onclick = () => {
+      const key = prompt('输入知识键名（如 T311_MAX 或 ERR_PHY_SYNC_0X4F）：');
+      if (!key) return;
+      const k = key.trim().toUpperCase();
+      studioKbEntries[k] = { topic: k, answer: '在此填写准确的参数/接口/协议判定规范', source: 'manual', updatedAt: new Date().toISOString() };
+      renderKbList();
+    };
+
+    document.getElementById('saveKbBtn').onclick = async () => {
+      const r = await fetch('/api/kb', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries: studioKbEntries }) });
+      const d = await r.json();
+      showToast(d.ok ? '知识库已保存' : d.error);
+    };
+
+    function renderSkillSelector(selectName) {
+      const sel = document.getElementById('skillSelect');
+      sel.innerHTML = studioSkills.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+      if (selectName) sel.value = selectName;
+      const cur = studioSkills.find(s => s.name === sel.value) || studioSkills[0];
+      document.getElementById('skillEditor').value = cur ? cur.content : '';
+    }
+
+    document.getElementById('skillSelect').onchange = () => {
+      const cur = studioSkills.find(s => s.name === document.getElementById('skillSelect').value);
+      document.getElementById('skillEditor').value = cur ? cur.content : '';
+    };
+    document.getElementById('newSkillBtn').onclick = () => {
+      const name = prompt('输入新角色 Skill 名称（英文字母与横线，如 kpi-analyzer）：');
+      if (!name) return;
+      const safe = name.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+      if (!safe) return;
+      if (!studioSkills.find(s => s.name === safe)) {
+        studioSkills.push({
+          name: safe,
+          content: `---\nname: ${safe}\ndescription: 自定义角色职责说明\ninvocation:\n  modelInvocable: true\n  userInvocable: false\n---\n\n# 角色职责\n- 严禁猜测未知信息，缺失时必须返回 NEED_INFO。\n`
+        });
+      }
+      renderSkillSelector(safe);
+    };
+    document.getElementById('saveSkillBtn').onclick = async () => {
+      const name = document.getElementById('skillSelect').value;
+      const content = document.getElementById('skillEditor').value;
+      if (!name) return;
+      const r = await fetch('/api/skills', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, content }) });
+      const d = await r.json();
+      if (d.ok) {
+        const target = studioSkills.find(s => s.name === name);
+        if (target) target.content = content;
+        showToast(`角色 Skill "${name}" 已保存至 .dsh/skills/${name}/SKILL.md`);
+      }
+    };
+
+    // ==================== SSE CONNECTION ====================
+    function connectSSE() {
+      const badge = document.getElementById('connBadge');
+      const es = new EventSource('/api/events');
+      es.onopen = () => {
+        badge.className = 'badge b-ok';
+        badge.innerHTML = '<span class="dot" style="background:var(--success)"></span>SSE 在线';
+      };
+      es.onmessage = (evt) => {
+        try {
+          const packet = JSON.parse(evt.data);
+          if (packet.runner) updateRunnerButtons(packet.runner);
+          if (packet.state) renderMonitor(packet.state);
+        } catch {}
+      };
+      es.onerror = () => {
+        badge.className = 'badge b-err';
+        badge.innerHTML = '<span class="dot" style="background:var(--error)"></span>重连中';
+      };
+    }
+
+    fetch('/api/state').then(r => r.json()).then(d => {
+      if (d._runner) updateRunnerButtons(d._runner);
+      renderMonitor(d);
+    }).catch(() => {});
+    connectSSE();
+  </script>
+</body>
+</html>

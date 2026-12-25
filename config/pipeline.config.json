@@ -1,0 +1,31 @@
+{
+  "model": "deepseek4.1flash1017",
+  "concurrency": {
+    "maxSoftwareWorkers": 6,
+    "btsNodes": [
+      { "id": "BTS-Node-01", "label": "BTS-Node-01 (5G NR)", "host": "192.168.10.101" },
+      { "id": "BTS-Node-02", "label": "BTS-Node-02 (5G NR)", "host": "192.168.10.102" }
+    ]
+  },
+  "limits": {
+    "maxCodeReviewRetries": 2,
+    "maxTriageSelfHealRetries": 2,
+    "caseTimeoutSec": 180,
+    "consecutiveEnvFailureTrip": 3
+  },
+  "paths": {
+    "definitionFile": "config/pipeline.definition.json",
+    "casesFile": "data/cases.sample.json",
+    "apiWhitelistFile": "data/api_whitelist.json",
+    "knowledgeBaseFile": "data/knowledge_base.json",
+    "goldenExamplesDir": "data/golden_examples",
+    "generatedTestsDir": "runtime/generated_tests",
+    "reportsDir": "runtime/reports",
+    "stateFile": "runtime/pipeline_state.json",
+    "eventsFile": "runtime/pipeline_events.jsonl"
+  },
+  "dashboard": {
+    "host": "127.0.0.1",
+    "port": 8765
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "name": "基站自动化测试默认流水线",
+  "description": "面向 deepseek4.1flash1017 的双池解耦流水线：上游高并发备料，下游基站互斥联调，缺知识自动挂起跳过。",
+  "adapter": {
+    "commandTemplate": "pytest {{codePath}} --bts-host={{btsHost}} -q --tb=short",
+    "workingDir": "",
+    "successExitCode": 0
+  },
+  "stages": [
+    {
+      "key": "AUDIT",
+      "name": "1. 需求审查",
+      "agent": "Spec Auditor",
+      "skill": "spec-auditor",
+      "pool": "SW",
+      "enabled": true,
+      "onFail": "NEED_INFO",
+      "desc": "拆要素 · 查缺口，缺知识立即挂起不写代码"
+    },
+    {
+      "key": "CODE",
+      "name": "2. 模板编码",
+      "agent": "Case Coder",
+      "skill": "case-coder",
+      "pool": "SW",
+      "enabled": true,
+      "onFail": "NEED_INFO",
+      "desc": "参照黄金样例照猫画虎生成单条测试代码"
+    },
+    {
+      "key": "GATE",
+      "name": "3. 静态与质检",
+      "agent": "AST门禁 + Reviewer",
+      "skill": "case-reviewer",
+      "pool": "SW",
+      "enabled": true,
+      "onFail": "RETRY_CODE",
+      "desc": "API白名单强校验 · 独立上下文复核"
+    },
+    {
+      "key": "BTS",
+      "name": "4. 基站联调",
+      "agent": "BTS Runner(工具)",
+      "skill": "",
+      "pool": "HW",
+      "enabled": true,
+      "onFail": "TRIAGE",
+      "desc": "抢占基站硬件互斥锁 · 执行测试并抓取裁剪日志"
+    },
+    {
+      "key": "TRIAGE",
+      "name": "5. 失败归因",
+      "agent": "Failure Triage",
+      "skill": "failure-triage",
+      "pool": "SW",
+      "enabled": true,
+      "onFail": "REPORT_BUG",
+      "desc": "基于关键日志窗口做四选一归因与限次自愈"
+    },
+    {
+      "key": "REPORT",
+      "name": "6. 汇总入报",
+      "agent": "Report Writer",
+      "skill": "report-writer",
+      "pool": "SW",
+      "enabled": true,
+      "onFail": "SKIP",
+      "desc": "基于确定性 Fact JSON 产出最终测试报告"
+    }
+  ]
+}

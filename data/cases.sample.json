@@ -1,0 +1,66 @@
+[
+  {
+    "id": "TC-001",
+    "module": "attach",
+    "name": "单UE初始接入与鉴权流程",
+    "description": "UE 开机搜网发起随机接入与 RRC 建立，完成核心网鉴权并建立默认承载，验证基站日志出现 UE_ATTACH_SUCCESS 且无告警。",
+    "expected_logs": ["RRC_SETUP_COMPLETE", "UE_ATTACH_SUCCESS"],
+    "requires_knowledge": []
+  },
+  {
+    "id": "TC-002",
+    "module": "cell",
+    "name": "小区去激活后重激活状态恢复",
+    "description": "对正常服务小区执行去激活操作，等待 5 秒后重新激活小区，验证小区状态恢复为 ACTIVE 且 SSB 正常发射。",
+    "expected_logs": ["CELL_DEACTIVE_OK", "CELL_ACTIVE_OK"],
+    "requires_knowledge": []
+  },
+  {
+    "id": "TC-003",
+    "module": "handover",
+    "name": "同频切换 Xn 接口时延验证",
+    "description": "配置同频邻区并触发 UE 向目标小区切换，验证切换成功且控制面中断时延小于 50ms。",
+    "expected_logs": ["XN_HO_SUCCESS"],
+    "requires_knowledge": []
+  },
+  {
+    "id": "TC-004",
+    "module": "rrc",
+    "name": "弱场下 RRC 重建超时保护",
+    "description": "模拟弱场失步触发 RRC 连接重建，配置最大超时保护参数 T311_MAX，验证重建成功或超时释放符合规范。",
+    "expected_logs": ["RRC_REEST_OK"],
+    "requires_knowledge": ["T311_MAX"]
+  },
+  {
+    "id": "TC-005",
+    "module": "rrc",
+    "name": "切换失败回退 RRC 重建测试",
+    "description": "在目标小区拒绝切换后，验证 UE 按 T311_MAX 超时机制回退并触发 RRC 重建。",
+    "expected_logs": ["RRC_REEST_OK"],
+    "requires_knowledge": ["T311_MAX"]
+  },
+  {
+    "id": "TC-006",
+    "module": "neighbor",
+    "name": "邻区配置动态修改热生效",
+    "description": "在线修改邻区 PCI 与频点配置，验证不重启小区前提下 SIB4 广播消息实时更新。",
+    "expected_logs": ["SIB4_UPDATE_OK"],
+    "requires_knowledge": []
+  },
+  {
+    "id": "TC-007",
+    "module": "phy",
+    "name": "TDD 时隙配比切换同步检查",
+    "description": "将小区 TDD 时隙配比从 8:2 切换至 4:1，验证帧定时同步无异常告警。",
+    "expected_logs": ["TDD_PATTERN_APPLIED"],
+    "requires_knowledge": []
+  },
+  {
+    "id": "TC-008",
+    "module": "qos",
+    "name": "PDU 会话建立与 QoS 流映射",
+    "description": "发起 5QI=1 语音专用承载与默认承载并发建立，验证 QoS 流映射到正确 DRB。",
+    "expected_logs": ["DRB_SETUP_SUCCESS"],
+    "requires_knowledge": []
+  }
+]

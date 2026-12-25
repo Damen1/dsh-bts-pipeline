@@ -1,0 +1,9 @@
+# 本地挂载到 DSH Web / CLI 的 Cordis Patch 配置
+# 使用示例：pnpm dsh web --patch ./plugins/bts-tools/cordis.patch.yml
+# 注意：将下方路径替换为你的实际绝对路径（Windows 建议使用正斜杠）
+
+- insert:
+  - id: bts-tools
+    name: 'E:/ai/learnai/dsh-bts-pipeline/plugins/bts-tools/src/index.ts'
+    config:
+      projectRoot: 'E:/ai/learnai/dsh-bts-pipeline'

@@ -1,0 +1,34 @@
+{
+  "sdk_prefix": "bts_sdk",
+  "allowed_imports": [
+    "pytest",
+    "time",
+    "bts_sdk",
+    "bts_sdk.cell",
+    "bts_sdk.ue",
+    "bts_sdk.cfg",
+    "bts_sdk.log"
+  ],
+  "allowed_apis": [
+    "bts_sdk.connect",
+    "bts_sdk.disconnect",
+    "bts_sdk.cell.activate",
+    "bts_sdk.cell.deactivate",
+    "bts_sdk.cell.reset",
+    "bts_sdk.cell.get_state",
+    "bts_sdk.ue.attach",
+    "bts_sdk.ue.detach",
+    "bts_sdk.ue.trigger_handover",
+    "bts_sdk.ue.setup_pdu",
+    "bts_sdk.cfg.set_timer",
+    "bts_sdk.cfg.set_neighbor",
+    "bts_sdk.cfg.set_tdd_pattern",
+    "bts_sdk.log.fetch_recent",
+    "bts_sdk.log.assert_contains"
+  ],
+  "forbidden_patterns": [
+    "assert True",
+    "pytest.skip(",
+    "pass  # skip"
+  ]
+}

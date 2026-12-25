@@ -1,0 +1,16 @@
+{
+  "entries": {
+    "UE_ATTACH_API": {
+      "topic": "单UE接入接口",
+      "answer": "使用 bts_sdk.ue.attach(imsi) 发起接入，完成后必须调用 bts_sdk.ue.detach(imsi) 清理。",
+      "source": "initial_doc",
+      "updatedAt": "2026-12-25T00:00:00Z"
+    },
+    "CELL_RESET_RULE": {
+      "topic": "用例后置复位规范",
+      "answer": "任何修改小区配置或状态的用例，必须在 finally 块中调用 bts_sdk.cell.reset() 防止污染后续用例。",
+      "source": "initial_doc",
+      "updatedAt": "2026-12-25T00:00:00Z"
+    }
+  }
+}

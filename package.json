@@ -1,0 +1,12 @@
+{
+  "name": "dsh-bts-pipeline",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DeepSeek Harness (DSH) 基站自动化测试多角色流水线骨架与本地实时监控看板",
+  "scripts": {
+    "dashboard": "node dashboard/server.mjs",
+    "demo": "node workflows/local-runner.mjs --mock",
+    "check:gate": "node lib/static-gate.mjs --self-test"
+  }
+}
